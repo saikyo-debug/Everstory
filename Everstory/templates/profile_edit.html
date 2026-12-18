@@ -1,0 +1,89 @@
+{% extends "base_app.html" %}
+{% from "_macros.html" import csrf_field, avatar with context %}
+{% set active = 'profile' %}
+
+{% block title %}Edit profile{% endblock %}
+{% block page_title %}Edit profile{% endblock %}
+
+{% block header_left %}
+    <a href="{{ url_for('profile.view') }}" class="btn btn-ghost btn-sm">Cancel</a>
+{% endblock %}
+
+{% block content %}
+
+    <div class="page-pad">
+
+        <!-- PROFILE PICTURE -->
+        <div class="avatar-edit">
+            {{ avatar(user, 'avatar-xl') }}
+
+            <div class="actions">
+                <form method="POST" action="{{ url_for('profile.upload_avatar') }}"
+                      enctype="multipart/form-data" id="avatarForm">
+                    {{ csrf_field() }}
+                    <label class="btn btn-outline btn-sm" for="avatarFile">{{ icon('camera') }} {{ 'Change photo' if user['avatar_name'] else 'Add photo' }}</label>
+                    <input type="file" id="avatarFile" name="avatar" class="file-input"
+                           accept="image/jpeg,image/png,image/webp,image/gif">
+                    <button type="submit" class="btn btn-primary btn-sm" id="avatarUploadButton" hidden>Upload</button>
+                </form>
+
+                {% if user['avatar_name'] %}
+                <form method="POST" action="{{ url_for('profile.remove_avatar') }}" data-confirm="Remove your profile picture?">
+                    {{ csrf_field() }}
+                    <button type="submit" class="btn btn-danger btn-sm">Remove</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        <p class="hint">JPG, PNG, WebP or GIF, up to 2 MB. You can move and zoom it before saving.</p>
+
+        <!-- DETAILS -->
+        <form method="POST" action="{{ url_for('profile.edit') }}" id="profileForm">
+            {{ csrf_field() }}
+
+            <label class="field">
+                <span class="label">Name</span>
+                <input class="input" type="text" id="full_name" name="full_name" maxlength="50"
+                       value="{{ form.full_name }}" required>
+            </label>
+
+            <label class="field">
+                <span class="label">@username (optional)</span>
+                <input class="input" type="text" id="handle" name="handle" maxlength="25"
+                       value="{{ form.handle }}" placeholder="yourname" autocapitalize="none" autocomplete="off">
+                <span class="hint">3 to 24 letters, numbers, dots or underscores.</span>
+            </label>
+
+            <label class="field">
+                <span class="label">Bio</span>
+                <textarea class="textarea" id="bio" name="bio" maxlength="160" rows="3"
+                          placeholder="A few words about you">{{ form.bio }}</textarea>
+                <span class="hint">Up to 160 characters.</span>
+            </label>
+
+            <label class="field">
+                <span class="label">Email</span>
+                <input class="input" type="email" value="{{ user['email'] }}" disabled>
+                <span class="hint">Your email is how you log in, so it can't be changed here.</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block btn-pill">Save profile</button>
+        </form>
+    </div>
+
+    <!-- CROP DIALOG (opened by JavaScript when a picture is chosen) -->
+    <dialog class="dialog" id="cropDialog">
+        <h2>Adjust your picture</h2>
+        <div class="crop-stage" id="cropStage"><canvas id="cropCanvas" width="300" height="300"></canvas></div>
+        <input class="crop-zoom" type="range" id="cropZoom" min="1" max="3" step="0.01" value="1" aria-label="Zoom">
+        <div class="dialog-actions">
+            <button type="button" class="btn btn-ghost" id="cropCancel">Cancel</button>
+            <button type="button" class="btn btn-primary" id="cropSave">Use picture</button>
+        </div>
+    </dialog>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/profile.js') }}"></script>
+{% endblock %}

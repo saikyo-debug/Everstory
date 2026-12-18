@@ -1,0 +1,50 @@
+{% extends "base_public.html" %}
+{% from "_macros.html" import csrf_field, flashes with context %}
+
+{% block title %}Confirm your email | {{ app_name }}{% endblock %}
+
+{% block body %}
+<main class="pub">
+    <section class="pub-card center-card">
+        <div class="big-icon">{{ icon('mail') }}</div>
+
+        <h1>Check your email</h1>
+        <p>We sent a 6-digit code to <strong>{{ email_masked }}</strong>. Enter it below to finish creating your account.</p>
+
+        {{ flashes() }}
+
+        {% if terminal_mode %}
+        <p class="terminal-note">
+            <strong>Developer mode:</strong> this server is not set up to send real
+            email yet, so the code was printed in the terminal window where you
+            started the app. Look there for it.
+        </p>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('auth_flow.register_verify') }}">
+            {{ csrf_field() }}
+
+            <label class="field">
+                <span class="visually-hidden">6-digit code</span>
+                <input class="input code-input" type="text" id="code" name="code"
+                       inputmode="numeric" autocomplete="one-time-code"
+                       pattern="[0-9]{6}" maxlength="6" placeholder="••••••" required autofocus>
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block">Verify and create account</button>
+        </form>
+
+        <div class="or-divider">Didn't get it?</div>
+
+        <form method="POST" action="{{ url_for('auth_flow.register_resend') }}">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-outline btn-block">Send a new code</button>
+        </form>
+
+        <form method="POST" action="{{ url_for('auth_flow.register_cancel') }}">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-ghost btn-block">Use a different email</button>
+        </form>
+    </section>
+</main>
+{% endblock %}

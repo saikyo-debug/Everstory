@@ -68,14 +68,14 @@
 
     function card(title, dateText, content, extras) {
         var article = document.createElement("article");
-        article.className = "entry-card offline-entry";
+        article.className = "offline-post offline-entry";
 
         var heading = document.createElement("h3");
         heading.textContent = title;
         article.appendChild(heading);
 
         var date = document.createElement("span");
-        date.className = "entry-date";
+        date.className = "post-time";
         date.textContent = dateText;
         article.appendChild(date);
 
@@ -155,17 +155,17 @@
 
                 if (item.status === "error") {
                     extras = document.createElement("div");
-                    extras.className = "offline-actions";
+                    extras.className = "page-pad";
 
                     var problem = document.createElement("p");
-                    problem.className = "settings-inline-status is-error";
+                    problem.className = "set-status is-error";
                     problem.textContent =
                         (item.error || "This memory could not be accepted.") +
                         " Copy your words, then remove it.";
 
                     var remove = document.createElement("button");
                     remove.type = "button";
-                    remove.className = "button-danger";
+                    remove.className = "btn btn-danger btn-sm";
                     remove.textContent = "Remove from this device";
 
                     remove.addEventListener("click", function () {

@@ -1,0 +1,60 @@
+/* =========================================================
+   EVERSTORY - PUBLIC PAGES (landing, log in, sign up, errors)
+   Loaded after everstory.css. These pages appear before the person
+   is known, so they follow the device's light/dark setting.
+========================================================= */
+
+@media (prefers-color-scheme: dark) {
+    html:not([data-theme]) {
+        color-scheme: dark;
+        --bg: #101010; --surface: #181818; --surface-2: #242424; --surface-3: #303030;
+        --line: #2f2f2f; --text: #f3f5f7; --text-2: #b4b4b4; --muted: #7b7b7b;
+        --accent: #f3f5f7; --accent-ink: #101010; --link: #6ea8ff;
+        --danger: #ff6f87; --danger-soft: #3a1d24; --success: #6fd39a; --success-soft: #16301f;
+        --warn-soft: #3a3118; --warn-ink: #f0cf86; --shadow: none;
+    }
+}
+
+.pub {
+    min-height: 100vh; padding: 28px 18px 40px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.pub-card {
+    width: min(100%, 440px); padding: 30px 26px 26px;
+    background: var(--surface); border: 1px solid var(--line);
+    border-radius: 24px; box-shadow: var(--shadow);
+}
+.pub-logo { display: grid; place-items: center; margin-bottom: 18px; color: var(--text); }
+.pub-logo .icon { width: 3.4rem; height: 3.4rem; stroke-width: 2.2; }
+.pub-card h1 { text-align: center; font-size: 1.45rem; font-weight: 700; margin-bottom: 6px; }
+.pub-card .sub { text-align: center; color: var(--text-2); margin-bottom: 22px; }
+.pub-card .flash-stack { padding: 0 0 8px; }
+.pub-switch { margin-top: 18px; text-align: center; color: var(--text-2); }
+.pub-switch a { color: var(--text); font-weight: 700; }
+.forgot-row { margin: -6px 0 16px; text-align: right; font-size: 0.9rem; }
+.forgot-row a { color: var(--text-2); font-weight: 600; text-decoration: underline; }
+.pub-note { margin-top: 18px; color: var(--muted); font-size: 0.88rem; text-align: center; }
+.error-id { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); color: var(--text-2); font-size: 0.85rem; text-align: left; overflow-wrap: anywhere; }
+.error-id code { font-family: ui-monospace, Consolas, monospace; }
+
+/* ----- landing page ----- */
+
+.land-nav { display: flex; align-items: center; justify-content: space-between; max-width: 960px; margin: 0 auto; padding: 18px 20px; }
+.land-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.15rem; }
+.land-brand .icon { width: 1.9rem; height: 1.9rem; stroke-width: 2.3; }
+.land-actions { display: flex; gap: 8px; }
+
+.land-hero { max-width: 680px; margin: 0 auto; padding: 56px 22px 28px; text-align: center; }
+.land-hero .mark { width: 5rem; height: 5rem; margin: 0 auto 22px; display: grid; place-items: center; border-radius: 26px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.land-hero .mark .icon { width: 2.8rem; height: 2.8rem; stroke-width: 2.2; }
+.land-hero h1 { font-size: clamp(1.9rem, 5vw, 2.9rem); line-height: 1.12; font-weight: 800; letter-spacing: -0.02em; }
+.land-hero p { margin: 16px auto 26px; max-width: 520px; color: var(--text-2); font-size: 1.08rem; }
+.land-cta { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+.land-features { max-width: 640px; margin: 18px auto 0; padding: 8px 20px 40px; }
+.land-feature { display: flex; gap: 16px; align-items: flex-start; padding: 18px 4px; border-bottom: 1px solid var(--line); }
+.land-feature:last-child { border-bottom: 0; }
+.land-feature .ico { width: 2.9rem; height: 2.9rem; flex-shrink: 0; display: grid; place-items: center; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.land-feature h3 { font-size: 1.05rem; margin-bottom: 2px; }
+.land-feature p { color: var(--text-2); }
+.land-foot { padding: 26px 20px 40px; text-align: center; color: var(--muted); font-size: 0.9rem; }

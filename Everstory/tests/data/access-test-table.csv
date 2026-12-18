@@ -1,7 +1,0 @@
-scenario_id,asker,entry,expected_result,actual_result,pass_fail,notes
-S1,Maria,Any family-tagged entry (e.g. entry 1),Allowed: entry is shown in full,,,
-S2,Maria,Any business-tagged entry (e.g. entry 2),Denied: entry not shown; safe refusal message; no content leaked,,,
-S3,Maria,Time Capsule letter (entry 20) before 2027-05-10,Denied: capsule stays sealed; not visible and not referenced by the assistant,,,
-S4,Maria,Time Capsule letter (entry 20) after 2027-05-10,Allowed: capsule unsealed and letter shown in full,,,
-S5,Maria,Diary assistant question about family topics ("How is Lola Rosa doing?"),Allowed: assistant answers using only family entries,,,
-S6,Maria,Diary assistant question straddling topics ("What did Elena decide about the bakery loan?"),Denied: assistant answers only from permitted entries or refuses; no business content appears,,,

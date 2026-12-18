@@ -25,7 +25,7 @@ BASE_DIR = Path(__file__).resolve().parent
 # rename the app everywhere in the interface.
 APP_NAME = "Everstory"
 APP_TAGLINE = "Every memory deserves to be remembered."
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 
 
 def load_env_file(path=None):
@@ -121,3 +121,81 @@ MAX_FORM_REQUEST_BYTES = 5 * 1024 * 1024
 MAX_TITLE_LENGTH = 150
 MAX_ENTRY_LENGTH = 50_000
 MAX_PASSWORD_LENGTH = 128
+
+
+# ----- Email (verification codes) ------------------------------------
+#
+# EVERSTORY_EMAIL_BACKEND
+#   "smtp"     send real email through your SMTP provider (needs SMTP_HOST)
+#   "console"  print the message in the terminal (development only)
+#   "memory"   keep messages in memory (used by the automated tests)
+# Default: "smtp" when SMTP_HOST is set, otherwise "console".
+
+CODE_LENGTH = 6
+CODE_LIFETIME_SECONDS = 10 * 60
+CODE_MAX_ATTEMPTS = 5
+CODE_RESEND_SECONDS = 60
+CODE_MAX_SENDS_PER_HOUR = 5
+
+TRUSTED_DEVICE_DAYS = 30
+DEVICE_COOKIE_NAME = "everstory_device"
+
+AVATAR_MAX_BYTES = 2 * 1024 * 1024
+MAX_BIO_LENGTH = 160
+MAX_NAME_LENGTH = 50
+
+
+def smtp_settings():
+    """SMTP details from the environment (read when needed, not at import)."""
+
+    port_text = env("EVERSTORY_SMTP_PORT", "SMTP_PORT", default="587")
+
+    try:
+        port = int(port_text)
+    except ValueError:
+        port = 587
+
+    return {
+        "host": env("EVERSTORY_SMTP_HOST", "SMTP_HOST"),
+        "port": port,
+        "user": env("EVERSTORY_SMTP_USER", "SMTP_USER"),
+        "password": env("EVERSTORY_SMTP_PASSWORD", "SMTP_PASSWORD"),
+        "sender": env("EVERSTORY_SMTP_FROM", "SMTP_FROM"),
+        # "starttls" (port 587), "ssl" (port 465) or "none"
+        "security": (env("EVERSTORY_SMTP_SECURITY", "SMTP_SECURITY",
+                         default="ssl" if port == 465 else "starttls")).lower(),
+    }
+
+
+def email_backend():
+    chosen = env("EVERSTORY_EMAIL_BACKEND")
+
+    if chosen:
+        return chosen.strip().lower()
+
+    return "smtp" if smtp_settings()["host"] else "console"
+
+
+# ----- Ollama (local AI assistant) ------------------------------------
+
+def ollama_url():
+    return env("EVERSTORY_OLLAMA_URL", "OLLAMA_HOST",
+               default="http://127.0.0.1:11434").rstrip("/")
+
+
+def ollama_model():
+    return env("EVERSTORY_OLLAMA_MODEL", "OLLAMA_MODEL", default="")
+
+
+def ollama_timeout():
+    try:
+        return int(env("EVERSTORY_OLLAMA_TIMEOUT", default="180"))
+    except ValueError:
+        return 180
+
+
+def ollama_max_streams():
+    try:
+        return max(1, int(env("EVERSTORY_OLLAMA_MAX_STREAMS", default="3")))
+    except ValueError:
+        return 3

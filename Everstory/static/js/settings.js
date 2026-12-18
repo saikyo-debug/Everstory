@@ -94,11 +94,46 @@
         message.classList.toggle("is-success", kind === "success");
     }
 
+    var support = document.getElementById("offlineSupport");
+
+    // Can offline mode work on THIS address in THIS browser?
+    function showSupport() {
+        function set(text, label, good) {
+            if (support) { support.textContent = text; }
+            badge.textContent = label;
+            badge.classList.toggle("tag-on", Boolean(good));
+        }
+
+        if (!window.isSecureContext) {
+            set(
+                "Not available on this address. Offline mode needs https:// " +
+                "(or http://localhost on your own computer).",
+                "UNAVAILABLE",
+                false
+            );
+            return;
+        }
+
+        if (!("serviceWorker" in navigator)) {
+            set("This browser does not support offline mode.", "UNAVAILABLE", false);
+            return;
+        }
+
+        navigator.serviceWorker.getRegistration().then(function (registration) {
+            if (registration && registration.active) {
+                set("Ready. You can keep writing if the internet drops.", "READY", true);
+            } else {
+                set("Setting up… reload this page once to finish.", "SETTING UP", false);
+            }
+        }, function () {
+            set("Could not check offline mode in this browser.", "UNKNOWN", false);
+        });
+    }
+
     function refresh() {
         var enabled = Store.isCacheEnabled();
 
         toggle.checked = enabled;
-        badge.textContent = enabled ? "ON" : "OFF";
 
         Store.getCachedEntries(userId).then(function (rows) {
             cachedCount.textContent = enabled ? String(rows.length) : "Off";
@@ -195,6 +230,7 @@
 
     document.addEventListener("everstory:synced", refresh);
 
+    showSupport();
     refresh();
 
 })();

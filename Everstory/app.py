@@ -1,16 +1,24 @@
 import calendar as calendar_module
 import hashlib
 import hmac
+import io
+import logging
+import logging.handlers
 import math
 import re
 import secrets
+import tempfile
 import time
+import traceback
+import uuid
 
 from datetime import date, datetime
+import os
 from pathlib import Path
 
 from flask import (
     Flask,
+    Request,
     abort,
     flash,
     g,
@@ -78,13 +86,42 @@ from capsules import capsules_bp
 from assistant import assistant_bp
 from voiceprint import voice_bp
 from sync_api import sync_bp
+from auth_flow import auth_bp, after_password_ok, start_signup, current_device_hash
+from profile import profile_bp
+import mailer
+import icons
 
 
 # =========================================
 # INITIALIZE FLASK
 # =========================================
 
+class EverstoryRequest(Request):
+    """
+    Flask's request, with one change: uploaded files are held in plain
+    memory (small ones) or an ordinary temporary file (large ones)
+    instead of Werkzeug's default "spooled" temporary file. Uploads then
+    depend on as little operating-system behaviour as possible.
+    """
+
+    def _get_file_stream(
+        self,
+        total_content_length,
+        content_type,
+        filename=None,
+        content_length=None
+    ):
+        if (
+            total_content_length is not None
+            and total_content_length <= 8 * 1024 * 1024
+        ):
+            return io.BytesIO()
+
+        return tempfile.TemporaryFile("w+b")
+
+
 app = Flask(__name__)
+app.request_class = EverstoryRequest
 
 SECRET_KEY = config.get_secret_key()
 
@@ -175,6 +212,8 @@ app.register_blueprint(capsules_bp)
 app.register_blueprint(assistant_bp)
 app.register_blueprint(voice_bp)
 app.register_blueprint(sync_bp)
+app.register_blueprint(auth_bp)
+app.register_blueprint(profile_bp)
 
 
 # =========================================
@@ -293,11 +332,85 @@ ERROR_MESSAGES = {
 }
 
 
+class LazyRotatingFileHandler(logging.handlers.RotatingFileHandler):
+    """A log file that is only created when something is first logged."""
+
+    def _open(self):
+        Path(self.baseFilename).parent.mkdir(parents=True, exist_ok=True)
+        return super()._open()
+
+
+def configure_logging():
+    """Write errors to <data folder>/logs/everstory.log as well as the console."""
+
+    if os.environ.get("EVERSTORY_DISABLE_FILE_LOG") == "1":
+        return
+
+    log_path = config.DATA_DIR / "logs" / "everstory.log"
+
+    handler = LazyRotatingFileHandler(
+        log_path,
+        maxBytes=1_000_000,
+        backupCount=3,
+        encoding="utf-8",
+        delay=True
+    )
+    handler.setLevel(logging.WARNING)
+    handler.setFormatter(
+        logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    )
+
+    app.logger.addHandler(handler)
+
+
+configure_logging()
+
+
+def describe_exception(error):
+    """A short, safe-to-show summary of the real error behind a 500."""
+
+    original = getattr(error, "original_exception", None) or error
+
+    frames = traceback.extract_tb(original.__traceback__) \
+        if getattr(original, "__traceback__", None) else []
+
+    where = ""
+
+    if frames:
+        last = frames[-1]
+        where = f"{Path(last.filename).name}, line {last.lineno}, in {last.name}"
+
+    return f"{type(original).__name__}: {original}", where
+
+
 def render_error(error, status):
     headline, advice = ERROR_MESSAGES.get(
         status,
         ("Something went wrong.", "Please try again.")
     )
+
+    error_id = None
+    detail = None
+    where = None
+
+    if status == 500:
+        # Every server error gets an id that is also written to the log,
+        # so "Error 3fa9c2e1" can be matched to the exact traceback.
+        error_id = uuid.uuid4().hex[:8]
+        detail, where = describe_exception(error)
+
+        original = getattr(error, "original_exception", None)
+
+        app.logger.error(
+            "Error ID %s on %s %s: %s (%s)",
+            error_id, request.method, request.path, detail, where,
+            exc_info=original
+        )
+
+        if config.IS_PRODUCTION:
+            # Never show technical details to visitors of a live site.
+            detail = None
+            where = None
 
     description = getattr(error, "description", None)
 
@@ -311,7 +424,12 @@ def render_error(error, status):
         advice = description
 
     if request.path.startswith("/api/"):
-        return jsonify({"error": headline, "detail": advice}), status
+        body = {"error": headline, "detail": advice}
+
+        if error_id:
+            body["error_id"] = error_id
+
+        return jsonify(body), status
 
     if status == 413:
         # Plain text keeps this safe even when the request body was
@@ -326,7 +444,10 @@ def render_error(error, status):
         "error.html",
         status=status,
         headline=headline,
-        advice=advice
+        advice=advice,
+        error_id=error_id,
+        detail=detail,
+        where=where
     ), status
 
 
@@ -377,6 +498,7 @@ def generate_csrf_token():
 
 
 app.jinja_env.globals["csrf_token"] = generate_csrf_token
+app.jinja_env.globals["icon"] = icons.icon
 app.jinja_env.globals["generate_csrf_token"] = generate_csrf_token
 
 
@@ -622,6 +744,46 @@ def pretty_date(value):
     return parsed.strftime("%B %d, %Y").replace(" 0", " ")
 
 
+@app.template_filter("time_ago")
+def time_ago(value):
+    """2026-11-21 22:07:02 -> '2h', '3d', 'Nov 19' (like a social feed)."""
+
+    parsed = parse_timestamp(value)
+
+    if parsed is None:
+        return str(value or "")
+
+    now = database.get_local_time().replace(tzinfo=None)
+    seconds = (now - parsed).total_seconds()
+
+    if seconds < 0:
+        seconds = 0
+
+    if seconds < 60:
+        return "now"
+
+    if seconds < 3600:
+        return f"{int(seconds // 60)}m"
+
+    if seconds < 86400:
+        return f"{int(seconds // 3600)}h"
+
+    if seconds < 7 * 86400:
+        return f"{int(seconds // 86400)}d"
+
+    if parsed.year == now.year:
+        return parsed.strftime("%b ") + str(parsed.day)
+
+    return parsed.strftime("%b ") + str(parsed.day) + parsed.strftime(", %Y")
+
+
+@app.template_filter("first_name")
+def first_name(value):
+    parts = (value or "").split()
+
+    return parts[0] if parts else ""
+
+
 @app.template_filter("excerpt")
 def excerpt(text, limit=320):
     """Shorten long text at a word boundary."""
@@ -741,34 +903,22 @@ def register():
 
             return redirect(url_for("register"))
 
-        password_hash = generate_password_hash(password)
+        # NO account is created yet. A 6-digit code is emailed first; the
+        # account is created only when the code is entered.
+        problem = start_signup(full_name, email, password)
 
-        try:
-            create_user(
-                full_name,
-                email,
-                password_hash
-            )
-
-        except Exception:
-            app.logger.exception(
-                "Account registration failed."
-            )
-
-            flash(
-                "We couldn't create your account. Please try again.",
-                "error"
-            )
+        if problem:
+            flash(problem, "error")
 
             return redirect(url_for("register"))
 
         flash(
-            f"Your {config.APP_NAME} account has been created! "
-            "You can now log in.",
+            "We sent a 6-digit code to your email. Enter it to finish "
+            "creating your account.",
             "success"
         )
 
-        return redirect(url_for("login"))
+        return redirect(url_for("auth_flow.register_verify"))
 
     return render_template("register.html")
 
@@ -794,6 +944,13 @@ def login():
 
         next_target = request.form.get("next", "")
 
+        # A failed attempt keeps the page the person was heading to.
+        back_to_login = (
+            redirect(url_for("login", next=next_target))
+            if is_safe_redirect_target(next_target)
+            else redirect(url_for("login"))
+        )
+
         ip_address = request.remote_addr or "unknown"
 
         try:
@@ -816,7 +973,7 @@ def login():
                 "error"
             )
 
-            return redirect(url_for("login"))
+            return back_to_login
 
         if rate_limited:
             flash(
@@ -825,7 +982,7 @@ def login():
                 "error"
             )
 
-            return redirect(url_for("login"))
+            return back_to_login
 
         try:
             user = get_user_by_email(email)
@@ -854,25 +1011,9 @@ def login():
                     ip_address
                 )
 
-                session.clear()
-
-                session["user_id"] = user["id"]
-
-                session["session_version"] = user["session_version"]
-
-                session.permanent = True
-
-                session["_last_activity"] = time.time()
-
-                flash(
-                    f"Welcome back to {config.APP_NAME}!",
-                    "success"
-                )
-
-                if is_safe_redirect_target(next_target):
-                    return redirect(next_target)
-
-                return redirect(url_for("dashboard"))
+                # Completes the login, or asks for voice / an email code
+                # when voice unlock is on and this is a new device.
+                return after_password_ok(user, next_target)
 
             record_failed_login(
                 email,
@@ -890,14 +1031,14 @@ def login():
                 "error"
             )
 
-            return redirect(url_for("login"))
+            return back_to_login
 
         flash(
             "Incorrect email or password.",
             "error"
         )
 
-        return redirect(url_for("login"))
+        return back_to_login
 
     next_target = request.args.get("next", "")
 
@@ -1101,8 +1242,28 @@ def settings_view():
         "settings.html",
         user=user,
         preferences=preferences,
-        voice_profile=voice_profile
+        voice_profile=voice_profile,
+        devices=database.list_trusted_devices(user["id"]),
+        this_device=current_device_hash()
     )
+
+
+@app.route("/settings/devices/<int:device_id>/remove", methods=["POST"])
+@login_required
+def remove_trusted_device(device_id):
+
+    user = current_user()
+
+    if database.delete_trusted_device(user["id"], device_id):
+        flash(
+            "That device was removed. It will need to pass the second "
+            "check next time.",
+            "success"
+        )
+    else:
+        flash("That device was not found.", "error")
+
+    return redirect(url_for("settings_view") + "#voice")
 
 
 # =========================================
@@ -1231,6 +1392,9 @@ def change_password():
             return redirect(url_for("settings_view"))
 
         clear_login_attempts(attempt_key, ip_address)
+
+        # A new password means other browsers must prove themselves again.
+        database.delete_all_trusted_devices(user["id"])
 
         session["session_version"] = new_session_version
 
@@ -1792,9 +1956,7 @@ def logout():
 # =========================================
 
 SERVICE_WORKER_ASSETS = [
-    "css/dashboard.css",
-    "css/theme.css",
-    "css/app.css",
+    "css/everstory.css",
     "js/theme-boot.js",
     "js/theme.js",
     "js/offline-store.js",
@@ -1908,7 +2070,36 @@ def health():
 # RUN APPLICATION
 # =========================================
 
+def startup_summary():
+    """One line that shows WHICH database this run is using."""
+
+    try:
+        with database.get_connection() as connection:
+            accounts = connection.execute(
+                "SELECT COUNT(*) FROM users"
+            ).fetchone()[0]
+            memories = connection.execute(
+                "SELECT COUNT(*) FROM diary_entries"
+            ).fetchone()[0]
+    except Exception:
+        return f"{config.APP_NAME}: could not read {database.DATABASE_PATH}"
+
+    return (
+        f"{config.APP_NAME} {config.APP_VERSION} | database: "
+        f"{database.DATABASE_PATH} | {accounts} account(s), "
+        f"{memories} memories"
+    )
+
+
 if __name__ == "__main__":
+
+    print()
+    print(startup_summary())
+    print(
+        "If your old accounts are missing, this is not the folder that "
+        "holds your old alaala.db. See CHANGES.md ('Moving your data')."
+    )
+    print()
 
     # Development server only. In production run the app with a real
     # WSGI server (see DEPLOYMENT.md), not this block.

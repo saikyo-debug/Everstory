@@ -1,86 +1,43 @@
 {% extends "base_public.html" %}
-{% from "_macros.html" import brand, csrf_field with context %}
+{% from "_macros.html" import csrf_field, flashes with context %}
 
-{% block title %}Log In | {{ app_name }}{% endblock %}
-
-{% block css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
-{% endblock %}
+{% block title %}Log in | {{ app_name }}{% endblock %}
 
 {% block body %}
+<main class="pub">
+    <section class="pub-card">
+        <div class="pub-logo">{{ icon('logo') }}</div>
 
-    <main class="auth-page">
+        <h1>Log in to {{ app_name }}</h1>
+        <p class="sub">Your memories are waiting.</p>
 
-        {{ brand() }}
+        {{ flashes() }}
 
-        <section class="auth-card">
+        <form method="POST" action="{{ url_for('login') }}">
+            {{ csrf_field() }}
 
-            <div class="welcome-icon">✦</div>
+            {% if next_target %}
+                <input type="hidden" name="next" value="{{ next_target }}">
+            {% endif %}
 
-            <span class="eyebrow">WELCOME BACK</span>
+            <label class="field">
+                <span class="label">Email address</span>
+                <input class="input" type="email" id="email" name="email"
+                       placeholder="you@example.com" autocomplete="email" required>
+            </label>
 
-            <h1>Your memories are waiting.</h1>
+            <label class="field">
+                <span class="label">Password</span>
+                <input class="input" type="password" id="password" name="password"
+                       placeholder="Your password" autocomplete="current-password" required>
+            </label>
 
-            <p class="subtitle">
-                Log in to return to your personal space.
-            </p>
+            <p class="forgot-row"><a href="{{ url_for('auth_flow.forgot_password') }}">Forgot your password?</a></p>
 
-            {% with messages = get_flashed_messages(with_categories=true) %}
-                {% if messages %}
-                    {% for category, message in messages %}
-                        <div class="message {{ category }}" role="alert">
-                            {{ message }}
-                        </div>
-                    {% endfor %}
-                {% endif %}
-            {% endwith %}
+            <button type="submit" class="btn btn-primary btn-lg btn-block">Log in</button>
+        </form>
 
-            <form method="POST" action="{{ url_for('login') }}">
-
-                <!-- CSRF SECURITY TOKEN -->
-                {{ csrf_field() }}
-
-                {% if next_target %}
-                    <input type="hidden" name="next" value="{{ next_target }}">
-                {% endif %}
-
-                <label for="email">Email address</label>
-                <input
-                    type="email"
-                    id="email"
-                    name="email"
-                    placeholder="you@example.com"
-                    autocomplete="email"
-                    required
-                >
-
-                <label for="password">Password</label>
-                <input
-                    type="password"
-                    id="password"
-                    name="password"
-                    placeholder="Enter your password"
-                    autocomplete="current-password"
-                    required
-                >
-
-                <button type="submit" class="auth-button">
-                    Welcome back <span>→</span>
-                </button>
-
-            </form>
-
-            <p class="auth-switch">
-                New to {{ app_name }}?
-                <a href="{{ url_for('register') }}">Create an account</a>
-            </p>
-
-        </section>
-
-        <p class="bottom-note">
-            Take a moment. You're home. 💜
-        </p>
-
-    </main>
-
+        <p class="pub-switch">New to {{ app_name }}? <a href="{{ url_for('register') }}">Create an account</a></p>
+    </section>
+</main>
 {% endblock %}

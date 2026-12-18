@@ -1,53 +1,52 @@
 {% extends "base_app.html" %}
-{% from "_macros.html" import favorite_button, media_gallery, csrf_field with context %}
+{% from "_macros.html" import favorite_button, media_gallery, avatar, csrf_field with context %}
 {% set active = 'entries' %}
 
 {% block title %}{{ entry["title"] }}{% endblock %}
-{% block page_title %}A memory{% endblock %}
-{% block topbar_label %}YOUR PERSONAL COLLECTION{% endblock %}
+{% block page_title %}Memory{% endblock %}
+
+{% block header_left %}
+    <a href="{{ url_for('entries') }}" class="icon-btn" aria-label="Back to memories">{{ icon('back') }}</a>
+{% endblock %}
 
 {% block content %}
 
-    <a href="{{ url_for('entries') }}" class="back-link">← Back to My Entries</a>
+    <article class="post-detail">
 
-    <article class="entry-detail">
+        <div class="post-head">
+            {{ avatar(user, 'avatar-md') }}
+            <span class="post-name">{{ user["full_name"] }}</span>
+            <time class="post-time" datetime="{{ entry['created_at'] }}">{{ entry["created_at"] | time_ago }}</time>
+        </div>
 
-        <header class="entry-detail-head">
+        <h1 class="post-detail-title">{{ entry["title"] }}</h1>
 
-            <div>
-                <h1>{{ entry["title"] }}</h1>
-
-                <p class="entry-meta">
-                    <span class="entry-date">{{ entry["created_at"] | pretty_datetime }}</span>
-
-                    {% if entry["updated_at"] != entry["created_at"] %}
-                        <span class="entry-edited">Edited {{ entry["updated_at"] | pretty_datetime }}</span>
-                    {% endif %}
-                </p>
-            </div>
-
-            {{ favorite_button(entry, url_for('view_entry', entry_id=entry['id'])) }}
-
-        </header>
-
-        <div class="entry-body">{{ entry["content"] }}</div>
+        <div class="post-detail-body">{{ entry["content"] }}</div>
 
         {{ media_gallery(media) }}
 
-        <footer class="entry-actions">
+        <p class="post-detail-meta">
+            {{ entry["created_at"] | pretty_datetime }}
+            {% if entry["updated_at"] != entry["created_at"] %}
+                · Edited {{ entry["updated_at"] | pretty_datetime }}
+            {% endif %}
+        </p>
 
-            <a href="{{ url_for('edit_entry', entry_id=entry['id']) }}" class="button-secondary">
-                ✎ Edit
+        <div class="post-actions">
+            {{ favorite_button(entry, url_for('view_entry', entry_id=entry['id'])) }}
+
+            <a href="{{ url_for('edit_entry', entry_id=entry['id']) }}" class="action-btn" aria-label="Edit this memory">
+                {{ icon('edit') }} Edit
             </a>
 
             <form method="POST"
                   action="{{ url_for('remove_entry', entry_id=entry['id']) }}"
+                  class="inline-form"
                   data-confirm="Delete this memory{% if media %} and its attachments{% endif %}? This cannot be undone.">
                 {{ csrf_field() }}
-                <button type="submit" class="button-danger">Delete</button>
+                <button type="submit" class="action-btn">{{ icon('trash') }} Delete</button>
             </form>
-
-        </footer>
+        </div>
 
     </article>
 

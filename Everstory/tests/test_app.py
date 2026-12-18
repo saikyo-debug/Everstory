@@ -7,6 +7,7 @@ The original project database is never modified.
 """
 
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -37,6 +38,12 @@ if not (
         "test-only-secret-key-never-use-in-production-0123456789"
     )
 
+# Verification emails are kept in memory during the tests, so a test can
+# read the code that a real person would find in their inbox.
+os.environ.setdefault("EVERSTORY_EMAIL_BACKEND", "memory")
+os.environ.setdefault("EVERSTORY_DISABLE_FILE_LOG", "1")
+os.environ["EVERSTORY_TESTING"] = "1"
+
 import database
 
 
@@ -65,6 +72,21 @@ assert (
 # ============================================================
 # TEST CASES
 # ============================================================
+
+_saved_database_path = [None]
+
+
+def setUpModule():
+    # Other test files point the app at their own temporary databases.
+    # Make sure THIS file's tests always use THIS file's database.
+    _saved_database_path[0] = database.DATABASE_PATH
+    database.DATABASE_PATH = TEST_DATABASE_PATH
+    database.initialize_database()
+
+
+def tearDownModule():
+    database.DATABASE_PATH = _saved_database_path[0]
+
 
 class EverstoryApplicationTests(unittest.TestCase):
 
@@ -233,12 +255,29 @@ class EverstoryApplicationTests(unittest.TestCase):
             csrf_page="/register"
         )
 
+        # An email with a 6-digit code is sent. NO account exists yet.
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/login", response.location)
+        self.assertIn("/register/verify", response.location)
+        self.assertIsNone(database.get_user_by_email(email))
+
+        import mailer
+
+        code = re.search(
+            r"code is: (\d{6})", mailer.outbox[-1]["text"]
+        ).group(1)
+
+        self.assertEqual(mailer.outbox[-1]["to"], email)
+
+        verify_response = self.post_with_csrf(
+            self.client,
+            "/register/verify",
+            {"code": code},
+            csrf_page="/register/verify"
+        )
+
+        self.assertEqual(verify_response.status_code, 302)
 
         created_user = database.get_user_by_email(email)
-
-        self.assertIsNotNone(created_user)
 
         duplicate_response = self.post_with_csrf(
             self.client,

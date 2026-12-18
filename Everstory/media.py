@@ -141,9 +141,9 @@ def detect_media_type(header, declared_mime=""):
 
 
 def upload_root():
-    root = Path(current_app.config["UPLOAD_FOLDER"])
-    root.mkdir(parents=True, exist_ok=True)
-    return root
+    """The folder uploads live in (created on first use)."""
+
+    return Path(current_app.config["UPLOAD_FOLDER"])
 
 
 def stored_file_path(user_id, stored_name):
@@ -196,10 +196,21 @@ def save_uploaded_files(
         existing = database.count_media_for_capsule(capsule_id, user_id)
 
     user_folder = upload_root() / str(int(user_id))
-    user_folder.mkdir(parents=True, exist_ok=True)
 
     saved = 0
     errors = []
+
+    try:
+        user_folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        # For example a read-only folder or a locked sync folder.
+        current_app.logger.exception(
+            "Could not create the uploads folder %s", user_folder
+        )
+        return 0, [
+            "Everstory could not create its uploads folder, so your "
+            "attachments were not saved. Your text was saved."
+        ]
 
     for storage in file_storages:
 
@@ -218,8 +229,9 @@ def save_uploaded_files(
             )
             continue
 
+        # The first bytes decide what the file is. They are written out
+        # first below, so the stream never needs to be rewound.
         header = storage.stream.read(8192)
-        storage.stream.seek(0)
 
         detected = detect_media_type(header, storage.mimetype)
 
@@ -242,12 +254,9 @@ def save_uploaded_files(
         try:
             with open(destination, "wb") as output:
 
-                while True:
-                    chunk = storage.stream.read(CHUNK_SIZE)
+                chunk = header
 
-                    if not chunk:
-                        break
-
+                while chunk:
                     written += len(chunk)
 
                     if written > size_limit:
@@ -255,6 +264,7 @@ def save_uploaded_files(
                         break
 
                     output.write(chunk)
+                    chunk = storage.stream.read(CHUNK_SIZE)
 
         except OSError:
             current_app.logger.exception(

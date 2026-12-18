@@ -34,9 +34,13 @@ if not (
         "test-only-secret-key-never-use-in-production-0123456789"
     )
 
+os.environ.setdefault("EVERSTORY_EMAIL_BACKEND", "memory")
+os.environ.setdefault("EVERSTORY_DISABLE_FILE_LOG", "1")
+os.environ["EVERSTORY_TESTING"] = "1"
+
 import database
 
-_previous_database_path = database.DATABASE_PATH
+_saved_database_path = [database.DATABASE_PATH]
 _temp_database_path = (
     Path(tempfile.gettempdir()) / f"everstory_features_{uuid.uuid4().hex}.db"
 )
@@ -61,7 +65,7 @@ def setUpModule():
 
 
 def tearDownModule():
-    database.DATABASE_PATH = _previous_database_path
+    database.DATABASE_PATH = _saved_database_path[0]
 
     for suffix in ("", "-wal", "-shm"):
         Path(str(_temp_database_path) + suffix).unlink(missing_ok=True)
@@ -97,11 +101,12 @@ class FeatureTestCase(unittest.TestCase):
         self.user_id = self.register_and_login(self.client, self.email)
 
     def register_and_login(self, client, email, name="Test Person"):
-        token = csrf_from(client, "/register")
-        client.post("/register", data={
-            "csrf_token": token, "full_name": name, "email": email,
-            "password": "password123", "confirm_password": "password123"
-        })
+        # Accounts are created directly (the email-code sign-up flow has its
+        # own tests in test_accounts.py) and then logged in the normal way.
+        from werkzeug.security import generate_password_hash
+
+        database.create_user(name, email, generate_password_hash("password123"))
+
         token = csrf_from(client, "/login")
         response = client.post("/login", data={
             "csrf_token": token, "email": email, "password": "password123"
@@ -630,22 +635,22 @@ class VoiceUnlockTests(FeatureTestCase):
         self.assertIsNone(voiceprint.parse_features(good[:27] + [True]))
         self.assertIsNone(voiceprint.parse_features(good[:27] + ["1"]))
 
-    def test_enrollment_needs_five_consistent_recordings(self):
-        same = [self.vector(jitter=0.02, seed=i) for i in range(5)]
+    def test_enrollment_needs_three_consistent_recordings(self):
+        same = [self.vector(jitter=0.02, seed=i) for i in range(3)]
         template = voiceprint.build_template(same)
         self.assertEqual(len(template["mean"]), 28)
         self.assertGreaterEqual(template["threshold"], voiceprint.THRESHOLD_FLOOR)
         self.assertLessEqual(template["threshold"], voiceprint.THRESHOLD_CEILING)
 
         with self.assertRaises(ValueError):
-            voiceprint.build_template(same[:3])
+            voiceprint.build_template(same[:2])
 
-        mixed = [self.vector(offset=o) for o in (0, 5, -5, 9, -9)]
+        mixed = [self.vector(offset=o) for o in (0, 5, -5)]
         with self.assertRaises(ValueError):
             voiceprint.build_template(mixed)
 
     def test_matching_accepts_same_and_rejects_far_voice(self):
-        same = [self.vector(jitter=0.02, seed=i) for i in range(5)]
+        same = [self.vector(jitter=0.02, seed=i) for i in range(3)]
         template = voiceprint.build_template(same)
         self.assertTrue(voiceprint.matches(template, self.vector(jitter=0.02, seed=99)))
         self.assertFalse(voiceprint.matches(template, self.vector(offset=3.0)))
@@ -659,7 +664,7 @@ class VoiceUnlockTests(FeatureTestCase):
     def enroll(self, password="password123"):
         samples = [
             {"features": self.vector(jitter=0.02, seed=i), "voiced_ms": 1500}
-            for i in range(5)
+            for i in range(3)
         ]
         return self.post_json(
             "/api/voice/enroll", {"password": password, "samples": samples}

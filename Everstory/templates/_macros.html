@@ -1,9 +1,8 @@
 {# Small pieces reused across pages. Import with:  {% from "_macros.html" import ... with context %} #}
 
 {% macro brand(link=None) %}
-<a href="{{ link or url_for('home') }}" class="brand">
-    <span class="brand-icon">{{ app_name[0]|upper }}</span>
-    <span>{{ app_name|lower }}<span class="brand-dot">.</span></span>
+<a href="{{ link or url_for('home') }}" class="land-brand">
+    {{ icon('logo') }}<span>{{ app_name }}</span>
 </a>
 {% endmacro %}
 
@@ -27,14 +26,24 @@
 {% endmacro %}
 
 
-{# Small icons showing which attachments a memory has. #}
+{# A round profile picture, or the person's initial when there is none. #}
+{% macro avatar(person, size="") -%}
+{%- if person and person['avatar_name'] -%}
+<img class="avatar {{ size }}" src="{{ url_for('profile.avatar', v=person['avatar_name']) }}" alt="">
+{%- else -%}
+<span class="avatar {{ size }}" aria-hidden="true">{{ ((person['full_name'] if person else '?') or '?')[:1] | upper }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+
+{# Small badges showing which attachments a memory has. #}
 {% macro media_badges(summary) %}
 {% if summary %}
-<span class="media-badges">
-    {% if summary.get('photo') %}<span class="media-badge" title="Photos">🖼 {{ summary.photo }}</span>{% endif %}
-    {% if summary.get('audio') %}<span class="media-badge" title="Voice notes">🎙 {{ summary.audio }}</span>{% endif %}
-    {% if summary.get('video') %}<span class="media-badge" title="Videos">🎬 {{ summary.video }}</span>{% endif %}
-</span>
+<div class="post-meta">
+    {% if summary.get('photo') %}<span class="badge" title="Photos">{{ icon('image') }}{{ summary.photo }}</span>{% endif %}
+    {% if summary.get('audio') %}<span class="badge" title="Voice notes">{{ icon('mic') }}{{ summary.audio }}</span>{% endif %}
+    {% if summary.get('video') %}<span class="badge" title="Videos">{{ icon('video') }}{{ summary.video }}</span>{% endif %}
+</div>
 {% endif %}
 {% endmacro %}
 
@@ -47,11 +56,11 @@
     {{ csrf_field() }}
     <input type="hidden" name="next" value="{{ next_url }}">
     <button type="submit"
-            class="heart-button{% if entry['is_favorite'] %} is-favorite{% endif %}"
+            class="action-btn heart-button{% if entry['is_favorite'] %} is-favorite{% endif %}"
             aria-pressed="{{ 'true' if entry['is_favorite'] else 'false' }}"
             aria-label="{{ 'Remove from favorites' if entry['is_favorite'] else 'Add to favorites' }}"
             title="{{ 'Remove from favorites' if entry['is_favorite'] else 'Add to favorites' }}">
-        {{ '♥' if entry['is_favorite'] else '♡' }}
+        {{ icon('heart') }}
     </button>
 </form>
 {% endmacro %}
@@ -80,4 +89,44 @@
     {% endfor %}
 </div>
 {% endif %}
+{% endmacro %}
+
+
+{# One memory shown as a post, like an entry in a feed. #}
+{% macro post_card(entry, summary, next_url) %}
+<article class="post">
+    <a href="{{ url_for('profile.view') }}" aria-label="Your profile">{{ avatar(signed_in_user) }}</a>
+
+    <div class="post-main">
+        <div class="post-head">
+            <span class="post-name">{{ signed_in_user['full_name'] }}</span>
+            <time class="post-time" datetime="{{ entry['created_at'] }}" title="{{ entry['created_at'] | pretty_datetime }}">{{ entry['created_at'] | time_ago }}</time>
+
+            <details class="menu">
+                <summary class="icon-btn" aria-label="More options">{{ icon('more') }}</summary>
+                <div class="menu-list">
+                    <a href="{{ url_for('edit_entry', entry_id=entry['id']) }}">{{ icon('edit') }} Edit</a>
+                    <form method="POST"
+                          action="{{ url_for('remove_entry', entry_id=entry['id']) }}"
+                          data-confirm="Delete this memory? This cannot be undone.">
+                        {{ csrf_field() }}
+                        <button type="submit" class="is-danger">{{ icon('trash') }} Delete</button>
+                    </form>
+                </div>
+            </details>
+        </div>
+
+        <a class="post-link" href="{{ url_for('view_entry', entry_id=entry['id']) }}">
+            <h3 class="post-title">{{ entry['title'] }}</h3>
+            <p class="post-body">{{ entry['content'] | excerpt(400) }}</p>
+        </a>
+
+        {{ media_badges(summary) }}
+
+        <div class="post-actions">
+            {{ favorite_button(entry, next_url) }}
+            <a class="action-btn" href="{{ url_for('edit_entry', entry_id=entry['id']) }}" aria-label="Edit this memory" title="Edit">{{ icon('edit') }}</a>
+        </div>
+    </div>
+</article>
 {% endmacro %}

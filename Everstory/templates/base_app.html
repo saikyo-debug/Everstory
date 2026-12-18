@@ -1,11 +1,22 @@
 {#
-    The signed-in app shell: sidebar, top bar, mobile navigation, flash
-    messages, theme and offline support. Every signed-in page extends this,
-    so navigation and messages behave identically everywhere.
+    The signed-in app shell, Threads-style: an icon rail on the left (bottom
+    bar on phones) and one centred column. Every signed-in page extends
+    this, so navigation, messages and offline support behave identically
+    everywhere.
 
-    A page sets   {% set active = 'entries' %}   to highlight its menu item.
+    A page sets   {% set active = 'entries' %}   to highlight its icon.
 #}
-{% from "_macros.html" import brand, csrf_field, flashes with context %}
+{% from "_macros.html" import csrf_field, flashes, avatar with context %}
+
+{% macro rail_item(endpoint, icon_name, label, key, active, extra='') %}
+<a href="{{ url_for(endpoint) }}"
+   class="rail-link {{ extra }}{% if active == key %} active{% endif %}"
+   aria-label="{{ label }}" title="{{ label }}"
+   {% if active == key %}aria-current="page"{% endif %}>
+    {{ icon(icon_name) }}
+</a>
+{% endmacro %}
+
 <!DOCTYPE html>
 <html lang="en"
       data-theme="{{ theme.data_theme }}"
@@ -16,8 +27,8 @@
       data-reduced-motion="{{ theme.reduced_motion }}">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#958CE8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#101010">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="user-id" content="{{ user['id'] }}">
 
@@ -30,9 +41,7 @@
     {# Runs before the page paints so "System" mode never flashes. #}
     <script src="{{ url_for('static', filename='js/theme-boot.js') }}"></script>
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/everstory.css') }}">
     {% block head %}{% endblock %}
 </head>
 
@@ -43,161 +52,89 @@
 <div class="connection-banner" id="connectionBanner" role="status" hidden></div>
 <div class="toast-region" id="toastRegion" aria-live="polite"></div>
 
-<div class="dashboard-layout">
+<div class="app">
 
-    <!-- DESKTOP SIDEBAR -->
-    <aside class="sidebar">
+    <!-- LEFT ICON RAIL (desktop) -->
+    <aside class="rail">
 
-        {{ brand(url_for('dashboard')) }}
+        <a class="rail-logo" href="{{ url_for('dashboard') }}" aria-label="{{ app_name }} home">{{ icon('logo') }}</a>
 
-        <a href="{{ url_for('new_entry') }}" class="sidebar-write">
-            <span aria-hidden="true">+</span> Write a Memory
-        </a>
-
-        <div class="sidebar-label">YOUR PERSONAL SPACE</div>
-
-        <nav class="sidebar-nav" aria-label="Main">
-
-            <a href="{{ url_for('dashboard') }}"
-               class="nav-item{% if active == 'home' %} active{% endif %}"
-               {% if active == 'home' %}aria-current="page"{% endif %}>
-                <span class="nav-icon" aria-hidden="true">⌂</span>
-                <span>Home</span>
-            </a>
-
-            <a href="{{ url_for('entries') }}"
-               class="nav-item{% if active == 'entries' %} active{% endif %}"
-               {% if active == 'entries' %}aria-current="page"{% endif %}>
-                <span class="nav-icon" aria-hidden="true">▤</span>
-                <span>My Entries</span>
-            </a>
-
-            <a href="{{ url_for('calendar_view') }}"
-               class="nav-item{% if active == 'calendar' %} active{% endif %}"
-               {% if active == 'calendar' %}aria-current="page"{% endif %}>
-                <span class="nav-icon" aria-hidden="true">▦</span>
-                <span>Calendar</span>
-            </a>
-
-            <a href="{{ url_for('assistant.page') }}"
-               class="nav-item{% if active == 'assistant' %} active{% endif %}"
-               {% if active == 'assistant' %}aria-current="page"{% endif %}>
-                <span class="nav-icon" aria-hidden="true">✧</span>
-                <span>Assistant</span>
-            </a>
-
-            <a href="{{ url_for('capsules.index') }}"
-               class="nav-item{% if active == 'capsules' %} active{% endif %}"
-               {% if active == 'capsules' %}aria-current="page"{% endif %}>
-                <span class="nav-icon" aria-hidden="true">⧗</span>
-                <span>Time Capsules</span>
-            </a>
-
-            <a href="{{ url_for('settings_view') }}"
-               class="nav-item{% if active == 'settings' %} active{% endif %}"
-               {% if active == 'settings' %}aria-current="page"{% endif %}>
-                <span class="nav-icon" aria-hidden="true">⚙</span>
-                <span>Settings</span>
-            </a>
-
+        <nav class="rail-nav" aria-label="Main">
+            {{ rail_item('dashboard', 'home', 'Home', 'home', active) }}
+            {{ rail_item('entries', 'search', 'Search memories', 'entries', active) }}
+            {{ rail_item('new_entry', 'plus', 'Write a memory', 'new', active, 'rail-create') }}
+            {{ rail_item('calendar_view', 'calendar', 'Calendar', 'calendar', active) }}
+            {{ rail_item('assistant.page', 'sparkles', 'Assistant', 'assistant', active) }}
+            {{ rail_item('capsules.index', 'capsule', 'Time capsules', 'capsules', active) }}
+            {{ rail_item('profile.view', 'user', 'Profile', 'profile', active) }}
         </nav>
 
-        <div class="sidebar-bottom">
+        <div class="rail-bottom">
+            <details class="menu rail-menu">
+                <summary class="rail-link" aria-label="More" title="More">{{ icon('menu') }}</summary>
 
-            <div class="sidebar-user">
-
-                <div class="user-avatar">{{ user["full_name"][0] | upper }}</div>
-
-                <div class="user-details">
-                    <strong>{{ user["full_name"] }}</strong>
-                    <span>Your personal diary</span>
+                <div class="menu-list">
+                    <a href="{{ url_for('entries', filter='favorites') }}">{{ icon('heart') }} Favorites</a>
+                    <a href="{{ url_for('settings_view') }}">{{ icon('settings') }} Settings</a>
+                    <div class="menu-sep"></div>
+                    <form method="POST" action="{{ url_for('logout') }}" data-logout-form>
+                        {{ csrf_field() }}
+                        <button type="submit" class="logout-link">{{ icon('logout') }} Log out</button>
+                    </form>
                 </div>
-
-            </div>
-
-            <!-- CSRF-PROTECTED LOGOUT -->
-            <form method="POST" action="{{ url_for('logout') }}" data-logout-form>
-                {{ csrf_field() }}
-
-                <button type="submit" class="logout-link">
-                    <span aria-hidden="true">↪</span> Log out
-                </button>
-            </form>
-
+            </details>
         </div>
 
     </aside>
 
-    <!-- MAIN CONTENT -->
-    <main class="main-content" id="main">
+    <!-- THE COLUMN -->
+    <main class="column" id="main">
 
-        <header class="topbar">
+        <header class="col-header">
+            <div class="col-left">{% block header_left %}{% endblock %}</div>
 
-            <div>
-                <span class="topbar-label">{% block topbar_label %}YOUR PERSONAL DIARY{% endblock %}</span>
-                <h2>{% block page_title %}{{ app_name }}{% endblock %}</h2>
+            <h1 class="col-title">{% block page_title %}{{ app_name }}{% endblock %}</h1>
+
+            <div class="col-right">
+                {% block header_right %}{% endblock %}
+
+                <details class="menu mobile-only" id="mobileMore">
+                    <summary class="icon-btn" aria-label="Menu">{{ icon('menu') }}</summary>
+
+                    <div class="menu-list">
+                        <a href="{{ url_for('calendar_view') }}">{{ icon('calendar') }} Calendar</a>
+                        <a href="{{ url_for('capsules.index') }}">{{ icon('capsule') }} Time capsules</a>
+                        <a href="{{ url_for('entries', filter='favorites') }}">{{ icon('heart') }} Favorites</a>
+                        <a href="{{ url_for('settings_view') }}">{{ icon('settings') }} Settings</a>
+                        <div class="menu-sep"></div>
+                        <form method="POST" action="{{ url_for('logout') }}" data-logout-form>
+                            {{ csrf_field() }}
+                            <button type="submit">{{ icon('logout') }} Log out</button>
+                        </form>
+                    </div>
+                </details>
             </div>
-
-            <div class="topbar-right">
-                {% block topbar_actions %}{% endblock %}
-
-                <div class="topbar-profile">
-                    <div class="user-avatar">{{ user["full_name"][0] | upper }}</div>
-                    <span>{{ user["full_name"] }}</span>
-                </div>
-            </div>
-
         </header>
+
+        {% block subheader %}{% endblock %}
 
         {{ flashes() }}
 
-        {% block content %}{% endblock %}
-
-        <footer class="dashboard-footer">
-            <span>Made with ♡ for your memories.</span>
-            <span>© 2026 {{ app_name }}</span>
-        </footer>
+        <div class="col-body">
+            {% block content %}{% endblock %}
+        </div>
 
     </main>
 
 </div>
 
-<!-- MOBILE BOTTOM NAVIGATION -->
-<nav class="mobile-nav" aria-label="Main (mobile)">
-
-    <a href="{{ url_for('dashboard') }}" class="mobile-nav-item{% if active == 'home' %} active{% endif %}">
-        <span aria-hidden="true">⌂</span><small>Home</small>
-    </a>
-
-    <a href="{{ url_for('entries') }}" class="mobile-nav-item{% if active == 'entries' %} active{% endif %}">
-        <span aria-hidden="true">▤</span><small>Entries</small>
-    </a>
-
-    <a href="{{ url_for('new_entry') }}" class="mobile-nav-item mobile-nav-write" aria-label="Write a memory">
-        <span aria-hidden="true">+</span><small>Write</small>
-    </a>
-
-    <a href="{{ url_for('calendar_view') }}" class="mobile-nav-item{% if active == 'calendar' %} active{% endif %}">
-        <span aria-hidden="true">▦</span><small>Calendar</small>
-    </a>
-
-    <details class="mobile-more" id="mobileMore">
-        <summary class="mobile-nav-item{% if active in ('assistant', 'capsules', 'settings') %} active{% endif %}">
-            <span aria-hidden="true">⋯</span><small>More</small>
-        </summary>
-
-        <div class="mobile-more-menu">
-            <a href="{{ url_for('assistant.page') }}"><span aria-hidden="true">✧</span> Assistant</a>
-            <a href="{{ url_for('capsules.index') }}"><span aria-hidden="true">⧗</span> Time Capsules</a>
-            <a href="{{ url_for('settings_view') }}"><span aria-hidden="true">⚙</span> Settings</a>
-
-            <form method="POST" action="{{ url_for('logout') }}" data-logout-form>
-                {{ csrf_field() }}
-                <button type="submit"><span aria-hidden="true">↪</span> Log out</button>
-            </form>
-        </div>
-    </details>
-
+<!-- BOTTOM BAR (phones) -->
+<nav class="mobile-bar" aria-label="Main (mobile)">
+    <a href="{{ url_for('dashboard') }}" class="{% if active == 'home' %}active{% endif %}" aria-label="Home">{{ icon('home') }}</a>
+    <a href="{{ url_for('entries') }}" class="{% if active == 'entries' %}active{% endif %}" aria-label="Search memories">{{ icon('search') }}</a>
+    <a href="{{ url_for('new_entry') }}" class="mobile-create" aria-label="Write a memory"><span>{{ icon('plus') }}</span></a>
+    <a href="{{ url_for('assistant.page') }}" class="{% if active == 'assistant' %}active{% endif %}" aria-label="Assistant">{{ icon('sparkles') }}</a>
+    <a href="{{ url_for('profile.view') }}" class="{% if active == 'profile' %}active{% endif %}" aria-label="Profile">{{ icon('user') }}</a>
 </nav>
 
 <script src="{{ url_for('static', filename='js/theme.js') }}"></script>

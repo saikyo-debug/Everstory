@@ -1,0 +1,94 @@
+{% extends "base_app.html" %}
+{% from "_macros.html" import post_card, avatar with context %}
+{% set active = 'profile' %}
+
+{% block title %}Profile{% endblock %}
+{% block page_title %}{{ user["full_name"] }}{% endblock %}
+
+{% block header_right %}
+    <a href="{{ url_for('settings_view') }}" class="icon-btn" aria-label="Settings">{{ icon('settings') }}</a>
+{% endblock %}
+
+{% block content %}
+
+    <section class="profile-head">
+        <div>
+            <h1>{{ user["full_name"] }}</h1>
+            {% if user["handle"] %}<p class="handle">@{{ user["handle"] }}</p>{% endif %}
+        </div>
+        {{ avatar(user, 'avatar-xl') }}
+    </section>
+
+    {% if user["bio"] %}<p class="profile-bio">{{ user["bio"] }}</p>{% endif %}
+
+    <p class="profile-stats">
+        <b>{{ stats.total }}</b> {{ 'memory' if stats.total == 1 else 'memories' }} ·
+        <b>{{ stats.days }}</b> {{ 'day' if stats.days == 1 else 'days' }} ·
+        <b>{{ stats.favorites }}</b> {{ 'favorite' if stats.favorites == 1 else 'favorites' }}
+        {% if streak >= 2 %}· <b>{{ streak }}</b>-day streak{% endif %}
+    </p>
+
+    <div class="profile-actions">
+        <a class="btn btn-outline" href="{{ url_for('profile.edit') }}">Edit profile</a>
+        <a class="btn btn-outline" href="{{ url_for('settings_view') }}">Settings</a>
+    </div>
+
+    <nav class="tabs" aria-label="Profile sections">
+        <a class="tab{% if tab == 'memories' %} active{% endif %}" href="{{ url_for('profile.view', tab='memories') }}">Memories</a>
+        <a class="tab{% if tab == 'media' %} active{% endif %}" href="{{ url_for('profile.view', tab='media') }}">Media</a>
+        <a class="tab{% if tab == 'favorites' %} active{% endif %}" href="{{ url_for('profile.view', tab='favorites') }}">Favorites</a>
+    </nav>
+
+    {% if tab == 'media' %}
+
+        {% if media_items %}
+            <div class="media-grid">
+                {% for item in media_items %}
+                    <a href="{{ url_for('view_entry', entry_id=item['entry_id']) }}" aria-label="{{ item['title'] }}">
+                        {% if item['kind'] == 'photo' %}
+                            <img src="{{ url_for('media.serve_media', media_id=item['id']) }}" alt="" loading="lazy">
+                        {% else %}
+                            <video src="{{ url_for('media.serve_media', media_id=item['id']) }}" preload="metadata" muted></video>
+                            <span class="badge">{{ icon('video') }}</span>
+                        {% endif %}
+                    </a>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty">
+                {{ icon('image') }}
+                <h3>No photos or videos yet</h3>
+                <p>Photos and videos you attach to your memories will appear here.</p>
+            </div>
+        {% endif %}
+
+    {% elif posts %}
+
+        {% for entry in posts %}
+            {{ post_card(entry, media_summary.get(entry['id']), request.full_path.rstrip('?')) }}
+        {% endfor %}
+
+        {% if total_pages > 1 %}
+            <nav class="pagination" aria-label="Pages">
+                {% if page > 1 %}
+                    <a class="btn btn-outline btn-sm" href="{{ url_for('profile.view', tab=tab, page=page - 1) }}">Newer</a>
+                {% endif %}
+                <span class="page-status">Page {{ page }} of {{ total_pages }}</span>
+                {% if page < total_pages %}
+                    <a class="btn btn-outline btn-sm" href="{{ url_for('profile.view', tab=tab, page=page + 1) }}">Older</a>
+                {% endif %}
+            </nav>
+        {% endif %}
+
+    {% else %}
+
+        <div class="empty">
+            {{ icon('heart' if tab == 'favorites' else 'edit') }}
+            <h3>{{ 'No favorites yet' if tab == 'favorites' else 'No memories yet' }}</h3>
+            <p>{{ 'Tap the heart on a memory to keep it here.' if tab == 'favorites' else 'Write your first memory to start your story.' }}</p>
+            {% if tab != 'favorites' %}<a class="btn btn-primary btn-pill" href="{{ url_for('new_entry') }}">Write a memory</a>{% endif %}
+        </div>
+
+    {% endif %}
+
+{% endblock %}

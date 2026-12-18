@@ -3,7 +3,7 @@ Everstory - voice unlock (voice biometrics).
 
 WHAT THIS IS
     An optional extra check. After you record a short spoken passphrase
-    five times, Everstory remembers a small set of numbers describing
+    three times, Everstory remembers a small set of numbers describing
     how your voice sounds (a "voice template"). Later, sensitive actions
     - such as opening a Time Capsule - ask you to speak again, and the
     new recording is compared with the template.
@@ -49,6 +49,7 @@ from flask import (
 from werkzeug.security import check_password_hash
 
 import database
+import mailer
 from auth_utils import (
     current_user,
     is_safe_redirect_target,
@@ -86,21 +87,22 @@ FEATURE_WEIGHTS = [
     0, 0, 0, 0.01128, 0, 0.13342, 0.01933
 ]
 
-# Five recordings give a much more reliable personal threshold than three
-# (measured on simulated voices: false rejects fell from about 10% to 4%).
-MIN_ENROLL_SAMPLES = 5
-MAX_ENROLL_SAMPLES = 5
+# Three recordings is the minimum that gives a usable personal threshold.
+# (On simulated voices, five recordings gave fewer wrong rejections than
+# three: about 2.5% vs 6%. Raise these two numbers to ask for more.)
+MIN_ENROLL_SAMPLES = 3
+MAX_ENROLL_SAMPLES = 3
 MIN_VOICED_MS = 700
 
 # Distance thresholds, in the units described at distance().
 #
-# On simulated voices (5 enrollment recordings, held-out speakers) this
-# setting rejected about 3% of genuine attempts and accepted about 2% of
-# other voices. Real voices vary more than simulated ones, so expect
+# On simulated voices (3 enrollment recordings, held-out speakers) this
+# setting rejected about 6% of genuine attempts and accepted about 1.6%
+# of other voices. Real voices vary more than simulated ones, so expect
 # more rejections, and check the numbers with real recordings.
 # - Lower the numbers to be stricter (more rejections, fewer wrong accepts).
 # - Raise them to be more lenient.
-ENROLL_MAX_SPREAD = 1.6        # the 5 enrollment recordings must agree this well
+ENROLL_MAX_SPREAD = 1.6        # the 3 enrollment recordings must agree this well
 THRESHOLD_FLOOR = 0.65         # strictest allowed acceptance distance
 THRESHOLD_CEILING = 0.90       # most lenient allowed acceptance distance
 THRESHOLD_MARGIN = 1.4         # acceptance = enrollment spread x this margin
@@ -257,6 +259,42 @@ def require_step_up():
     )
 
 
+def evaluate_submission(profile, payload):
+    """
+    Judge one submitted voice sample against a stored profile row.
+
+    Returns (outcome, message) where outcome is one of
+    "invalid", "short", "profile_error", "mismatch" or "match".
+    """
+
+    features = parse_features(payload.get("features"))
+    voiced_ms = payload.get("voiced_ms")
+
+    if features is None or isinstance(voiced_ms, bool) or not isinstance(
+        voiced_ms, (int, float)
+    ):
+        return "invalid", "Invalid recording."
+
+    if voiced_ms < MIN_VOICED_MS:
+        return "short", (
+            "I could not hear enough. Please speak for at least a second."
+        )
+
+    try:
+        template = json.loads(profile["template"])
+    except (TypeError, ValueError):
+        return "profile_error", "Please use another way to continue."
+
+    if matches(template, features):
+        return "match", "Voice recognized."
+
+    # No score is returned, so nobody can use the response to tune a
+    # recording towards the template.
+    return "mismatch", (
+        "That did not sound like the voice I know. Try again."
+    )
+
+
 def _rate_key(kind, user_id):
     return f"{kind}:{user_id}"
 
@@ -373,6 +411,18 @@ def enroll():
             "message": "Your password is not correct."
         }), 403
 
+    # Logging in from a new device needs voice OR an emailed code. If the
+    # server cannot send email, someone whose voice fails on a new device
+    # would be locked out, so voice unlock is not offered in that case.
+    if not mailer.can_deliver():
+        return jsonify({
+            "ok": False,
+            "message": "Email is not set up on this server yet, so voice "
+                       "unlock cannot be turned on safely: you could get "
+                       "locked out of a new device. Ask the site owner to "
+                       "set up email (see DEPLOYMENT.md)."
+        }), 400
+
     raw_samples = payload.get("samples")
 
     if (
@@ -466,43 +516,28 @@ def verify():
             "message": "Voice unlock is not set up."
         }), 400
 
-    features = parse_features(payload.get("features"))
-    voiced_ms = payload.get("voiced_ms")
+    outcome, message = evaluate_submission(profile, payload)
 
-    if features is None or isinstance(voiced_ms, bool) or not isinstance(
-        voiced_ms, (int, float)
-    ):
-        return jsonify({"ok": False, "message": "Invalid recording."}), 400
+    if outcome == "invalid":
+        return jsonify({"ok": False, "message": message}), 400
 
-    if voiced_ms < MIN_VOICED_MS:
-        return jsonify({
-            "ok": False,
-            "message": "I could not hear enough. Please speak for at "
-                       "least a second."
-        })
+    if outcome == "short":
+        return jsonify({"ok": False, "message": message})
 
-    try:
-        template = json.loads(profile["template"])
-    except (TypeError, ValueError):
+    if outcome == "profile_error":
         current_app.logger.error("Stored voice template is unreadable.")
-        return jsonify({
-            "ok": False,
-            "message": "Please use your password instead."
-        }), 500
+        return jsonify({"ok": False, "message": message}), 500
 
-    if matches(template, features):
+    if outcome == "match":
         database.clear_login_attempts(key, _client_ip())
         grant_step_up()
-        return jsonify({"ok": True, "message": "Voice recognized."})
+        return jsonify({"ok": True, "message": message})
 
     database.record_failed_login(key, _client_ip())
 
-    # No score is returned, so nobody can use the response to tune a
-    # recording towards the template.
     return jsonify({
         "ok": False,
-        "message": "That did not sound like the voice I know. "
-                   "Try again, or use your password."
+        "message": message + " Or use your password."
     })
 
 

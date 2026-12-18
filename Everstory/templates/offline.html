@@ -3,7 +3,6 @@
     NO private data: the memories are filled in by JavaScript from the copy
     kept on this device.
 #}
-{% from "_macros.html" import brand with context %}
 <!DOCTYPE html>
 <html lang="en"
       data-theme="light"
@@ -16,7 +15,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#958CE8">
+    <meta name="theme-color" content="#101010">
 
     <title>Offline | {{ app_name }}</title>
 
@@ -24,10 +23,7 @@
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='icons/icon-192.png') }}">
 
     <script src="{{ url_for('static', filename='js/theme-boot.js') }}"></script>
-
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/everstory.css') }}">
 </head>
 
 <body>
@@ -40,8 +36,8 @@
       data-login-url="{{ url_for('login') }}">
 
     <header class="offline-top">
-        {{ brand(url_for('dashboard')) }}
-        <button type="button" class="button-secondary" id="offlineRetry">Try again</button>
+        <a class="brand" href="{{ url_for('dashboard') }}">{{ icon('logo') }} {{ app_name }}</a>
+        <button type="button" class="btn btn-outline btn-sm" id="offlineRetry">Try again</button>
     </header>
 
     <div class="offline-hero" id="offlineHero" role="status">
@@ -55,37 +51,33 @@
     <section class="offline-section">
         <h2>Write a memory</h2>
 
-        <form class="form-card entry-form" id="offlineForm">
-            <label for="offTitle">Entry title</label>
-            <input type="text" id="offTitle" maxlength="150"
-                   placeholder="Give this memory a title..." required>
+        <form class="page-pad" id="offlineForm">
+            <label class="field">
+                <span class="label">Title</span>
+                <input class="input" type="text" id="offTitle" maxlength="150" placeholder="Give this memory a title" required>
+            </label>
 
-            <label for="offContent">Your memory</label>
-            <textarea id="offContent" rows="6" maxlength="50000"
-                      placeholder="Dear diary..." required></textarea>
+            <label class="field">
+                <span class="label">Your memory</span>
+                <textarea class="textarea" id="offContent" rows="5" maxlength="50000" placeholder="What's on your mind?" required></textarea>
+            </label>
 
-            <div class="form-actions">
-                <button type="submit" class="button-primary button-wide">
-                    Save on this device <span aria-hidden="true">♡</span>
-                </button>
-            </div>
+            <button type="submit" class="btn btn-primary btn-block btn-pill">Save on this device</button>
         </form>
     </section>
 
     <section class="offline-section" id="pendingSection" hidden>
         <h2>Waiting to sync <span class="pending-badge" id="pendingCount"></span></h2>
-        <div class="entries-list" id="pendingList"></div>
-        <div class="offline-actions">
-            <a class="button-primary" id="syncLink" href="{{ url_for('dashboard') }}" hidden>
-                Open my diary to sync
-            </a>
+        <div id="pendingList"></div>
+        <div class="page-pad">
+            <a class="btn btn-primary btn-pill" id="syncLink" href="{{ url_for('dashboard') }}" hidden>Open my diary to sync</a>
         </div>
     </section>
 
     <section class="offline-section" id="cacheSection">
         <h2>Your memories on this device</h2>
-        <p class="page-intro" id="cacheNote"></p>
-        <div class="entries-list" id="cacheList"></div>
+        <p class="results-meta" id="cacheNote"></p>
+        <div id="cacheList"></div>
     </section>
 
 </main>

@@ -1,201 +1,78 @@
 {% extends "base_app.html" %}
+{% from "_macros.html" import post_card with context %}
 {% set active = 'calendar' %}
 
-{% block title %}Memory Calendar{% endblock %}
-{% block page_title %}Memory Calendar{% endblock %}
+{% block title %}Calendar{% endblock %}
+{% block page_title %}Calendar{% endblock %}
 
-{% block head %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/calendar.css') }}">
+{% block header_right %}
+    <a href="{{ url_for('new_entry') }}" class="icon-btn" aria-label="Write a memory">{{ icon('plus') }}</a>
 {% endblock %}
 
 {% block content %}
 
-    <!-- INTRODUCTION -->
-    <section class="calendar-intro">
+    <section class="cal">
 
-        <div>
-            <span class="eyebrow">YOUR JOURNEY IN TIME</span>
-
-            <h2>Every date holds a memory. 💜</h2>
-
-            <p>
-                Revisit the moments you've written down.
-                Select a date to explore your memories.
-            </p>
-        </div>
-
-    </section>
-
-    <!-- CALENDAR -->
-    <section class="calendar-container">
-
-        <div class="calendar-header">
-
+        <div class="cal-head">
             <div>
-                <span class="eyebrow">
-                    {{ month_entry_count }} {{ 'MEMORY' if month_entry_count == 1 else 'MEMORIES' }} THIS MONTH
-                </span>
                 <h2>{{ month_name }} {{ year }}</h2>
+                <span class="meta">{{ month_entry_count }} {{ 'memory' if month_entry_count == 1 else 'memories' }} this month</span>
             </div>
 
-            <div class="calendar-controls">
+            <div class="cal-controls">
+                <a class="icon-btn" aria-label="Previous month"
+                   href="{{ url_for('calendar_view', year=previous_year, month=previous_month, date='%04d-%02d-01'|format(previous_year, previous_month)) }}">{{ icon('back') }}</a>
 
-                <a href="{{ url_for(
-                    'calendar_view',
-                    year=previous_year,
-                    month=previous_month,
-                    date='%04d-%02d-01'|format(previous_year, previous_month)
-                ) }}" class="calendar-arrow" aria-label="Previous month">
-                    ‹
-                </a>
+                <a class="btn btn-outline btn-sm" href="{{ url_for('calendar_view') }}">Today</a>
 
-                <a href="{{ url_for('calendar_view') }}"
-                   class="today-button">
-                    Today
-                </a>
-
-                <a href="{{ url_for(
-                    'calendar_view',
-                    year=next_year,
-                    month=next_month,
-                    date='%04d-%02d-01'|format(next_year, next_month)
-                ) }}" class="calendar-arrow" aria-label="Next month">
-                    ›
-                </a>
-
+                <a class="icon-btn" aria-label="Next month"
+                   href="{{ url_for('calendar_view', year=next_year, month=next_month, date='%04d-%02d-01'|format(next_year, next_month)) }}">{{ icon('chevron') }}</a>
             </div>
-
         </div>
 
-        <div class="calendar-grid">
-
-            {% for weekday in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] %}
-
-                <div class="calendar-weekday">
-                    {{ weekday }}
-                </div>
-
+        <div class="cal-grid">
+            {% for weekday in ["S", "M", "T", "W", "T", "F", "S"] %}
+                <div class="cal-dow">{{ weekday }}</div>
             {% endfor %}
 
             {% for week in weeks %}
-
                 {% for day in week %}
-
                     {% if day == 0 %}
-
-                        <div class="calendar-day empty"></div>
-
+                        <span class="cal-day empty"></span>
                     {% else %}
-
                         {% set day_date = "%04d-%02d-%02d"|format(year, month, day) %}
                         {% set has_entries = day_date in days_with_entries %}
-                        {% set is_today = day_date == today.isoformat() %}
-                        {% set is_selected = day_date == selected_date.isoformat() %}
 
-                        <a href="{{ url_for(
-                            'calendar_view',
-                            year=year,
-                            month=month,
-                            date=day_date
-                        ) }}"
-                        class="calendar-day{% if has_entries %} has-memory{% endif %}{% if is_today %} is-today{% endif %}{% if is_selected %} selected-day{% endif %}"
-                        {% if is_selected %}aria-current="date"{% endif %}
-                        aria-label="{{ day }} {{ month_name }}{% if has_entries %}, has memories{% endif %}">
-
-                            <span>{{ day }}</span>
-
-                            {% if has_entries %}
-                                <span class="memory-indicator"></span>
-                            {% endif %}
-
-                        </a>
-
+                        <a href="{{ url_for('calendar_view', year=year, month=month, date=day_date) }}"
+                           class="cal-day{% if has_entries %} has-memory{% endif %}{% if day_date == today.isoformat() %} is-today{% endif %}{% if day_date == selected_date.isoformat() %} selected{% endif %}"
+                           {% if day_date == selected_date.isoformat() %}aria-current="date"{% endif %}
+                           aria-label="{{ day }} {{ month_name }}{% if has_entries %}, has memories{% endif %}">{{ day }}</a>
                     {% endif %}
-
                 {% endfor %}
-
             {% endfor %}
-
         </div>
 
-        <div class="calendar-legend">
-            <span class="legend-dot"></span>
-            <span>Days with saved memories</span>
-        </div>
+        <div class="cal-legend"><i></i> Days with memories</div>
 
     </section>
 
-    <!-- SELECTED DATE MEMORIES -->
-    <section class="selected-date-section">
+    <div class="section-label">{{ selected_date.strftime("%B %d, %Y").replace(" 0", " ") }}</div>
 
-        <div class="selected-date-heading">
+    {% if selected_entries %}
 
-            <div>
-                <span class="eyebrow">MEMORY TIMELINE</span>
+        {% for entry in selected_entries %}
+            {{ post_card(entry, {}, request.full_path.rstrip('?')) }}
+        {% endfor %}
 
-                <h2>
-                    {{ selected_date.strftime("%B %d, %Y") }}
-                </h2>
-            </div>
+    {% else %}
 
-            <a href="{{ url_for('new_entry') }}"
-               class="write-memory-button">
-                + Write a Memory
-            </a>
-
+        <div class="empty">
+            {{ icon('calendar') }}
+            <h3>No memories this day</h3>
+            <p>This date is waiting for a story. Write something you'd like to remember.</p>
+            <a class="btn btn-outline btn-pill" href="{{ url_for('new_entry') }}">Write a memory</a>
         </div>
 
-        {% if selected_entries %}
-
-            <div class="calendar-entries">
-
-                {% for entry in selected_entries %}
-
-                    <article class="calendar-entry-card">
-
-                        <div class="entry-date-icon">♡</div>
-
-                        <div class="calendar-entry-content">
-
-                            <h3>
-                                <a href="{{ url_for('view_entry', entry_id=entry['id']) }}">{{ entry["title"] }}</a>
-                            </h3>
-
-                            <span class="entry-time">
-                                {{ entry["created_at"] | pretty_datetime }}
-                            </span>
-
-                            <p>{{ entry["content"] | excerpt(300) }}</p>
-
-                        </div>
-
-                    </article>
-
-                {% endfor %}
-
-            </div>
-
-        {% else %}
-
-            <div class="empty-calendar-state">
-
-                <div class="empty-calendar-icon">☁</div>
-
-                <h3>No memories for this day</h3>
-
-                <p>
-                    This date is waiting for a story.
-                    Write something you'd like to remember.
-                </p>
-
-                <a href="{{ url_for('new_entry') }}">
-                    Create a memory →
-                </a>
-
-            </div>
-
-        {% endif %}
-
-    </section>
+    {% endif %}
 
 {% endblock %}

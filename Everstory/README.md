@@ -1,10 +1,11 @@
 # Everstory
 
-A personal diary for your memories: write entries, attach photos, voice notes
-and videos, browse them on a calendar, search them with a built-in assistant,
-seal messages in time capsules, and keep writing when the internet drops.
+A private diary for your memories, with a Threads-inspired look. Write
+entries, attach photos, voice notes and videos, browse them on a calendar,
+chat with an AI that runs on your own computer, seal messages in time
+capsules, and keep writing when the internet drops.
 
-Built with Flask and SQLite. No outside services, no tracking.
+Built with Flask and SQLite. No tracking, no cloud AI, no new Python packages.
 
 ## Run it on your computer
 
@@ -15,46 +16,57 @@ python generate_secret_key.py        :: copy the printed line into a new file ca
 python app.py                        :: then open http://127.0.0.1:5000
 ```
 
-Run the tests: `python -m unittest discover -s tests` (90 tests).
+When it starts, the terminal shows **which database it is using and how many
+accounts it holds**. If your old accounts are missing, see "Moving your data"
+in [CHANGES.md](CHANGES.md).
 
-Going live? Read **[DEPLOYMENT.md](DEPLOYMENT.md)**. What changed in this version
-and why: **[CHANGES.md](CHANGES.md)**.
+Creating an account asks for a 6-digit code. Until you set up email (see
+`.env.example`), the code is **printed in the terminal window** instead.
+
+Something not working (uploads, errors)? Run `python scripts/selfcheck.py`.
+
+Run the tests: `python -m unittest discover -s tests` (165 tests; they never
+touch your real `alaala.db`).
+
+Going live? **[DEPLOYMENT.md](DEPLOYMENT.md)**. What changed: **[CHANGES.md](CHANGES.md)**.
 
 ## What is in the app
 
 | Area | What it does |
 |---|---|
-| Diary | Write, read, edit, delete, favorite memories. Search and filter. Pages of 10. |
-| Calendar | Dots on days with memories; each links to the memory. |
-| Photos, voice, video | Attach up to 10 files per memory; record a voice note right in the browser. Checked by real file content, never trusted by name. |
-| Assistant | Searches your memories (English + Filipino related words), understands "last month", "on this day", gives stats, streaks, writing prompts and app help. Runs entirely on your server. |
-| Time Capsules | Message + attachments sealed until a date. The text is not even loaded from the database until it opens. |
-| Offline | Installable app. Write without internet; memories sync later (exactly once). Optional read-only offline copy. |
-| Voice unlock | Optional extra check before opening capsules, with password always available. Experimental, see DEPLOYMENT.md §8. |
-| Appearance | Light / dark / follow-the-device, seasonal colours, font style, text size (now really scales everything), reduced motion. |
+| Home / Memories | A feed of your memories. Search, favorites, pages of 10, "on this day". |
+| Write | Title, text, photos, video, and voice notes recorded in the browser. Drafts are saved as you type. |
+| Calendar | Dots on days with memories. |
+| Assistant | Chat with a local AI through Ollama (streaming, Markdown, can read your memories if you let it). If Ollama is off, built-in search still answers. |
+| Time capsules | Sealed until a date you choose. The text isn't even loaded from the database before then. |
+| Profile | Name, @username, bio, profile picture (cropped in your browser). |
+| Accounts | Email-verified sign-up. Optional voice unlock adds a second check on new devices (or an emailed code). |
+| Offline | Installable app; write offline and sync later; optional read-only offline copy. |
+| Appearance | Light / dark / system, seasonal accent, font, text size, reduced motion. |
 | Security | CSRF everywhere, strict CSP, rate-limited login, owner-only files, 30-minute idle logout. |
 
 ## Where things are
 
 ```
-app.py            pages and routes (diary, calendar, settings, login, PWA files)
-config.py         app name, environment settings, limits (one place)
+app.py            pages and routes
+config.py         app name, settings, limits (one place)
 database.py       all database access and the automatic upgrade
-media.py          photo/voice/video validation, storage and serving
-assistant.py      the diary assistant
-capsules.py       time capsules
-voiceprint.py     voice unlock matching
-sync_api.py       API used by offline sync
-auth_utils.py     login helpers
-templates/        pages (base_app.html is the shared signed-in layout)
-static/css, js    styles and scripts (no inline code anywhere)
-tests/            automated tests
-scripts/          backup and cleanup tools
+auth_flow.py      email-verified sign-up, new-device second check, trusted devices
+verification.py   email codes      mailer.py   sending email
+profile.py        profile + picture
+assistant.py      memory search engine + chat endpoints
+ollama_client.py  talking to Ollama
+media.py          photo/voice/video validation, storage, serving
+capsules.py       time capsules   voiceprint.py   voice matching
+sync_api.py       offline sync    icons.py        inline icons
+templates/        pages (base_app.html is the shared layout)
+static/css, js    everstory.css (app) public.css (log in, landing); scripts
+tests/            165 automated tests
+scripts/          backup_db, merge_database, selfcheck, cleanup_orphan_uploads
 wsgi.py, gunicorn.conf.py, Dockerfile, docker-compose.yml   deployment
 ```
 
 ## Changing the app's name
 
-The name shown everywhere comes from one line: `APP_NAME` in `config.py`.
-(The database file is still called `alaala.db` and the old `ALAALA_*` settings
-still work, so nothing of yours breaks.)
+One line: `APP_NAME` in `config.py`. (The database file is still `alaala.db` and
+the old `ALAALA_*` settings still work, so nothing of yours breaks.)

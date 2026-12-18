@@ -26,7 +26,7 @@
     var message = document.getElementById("voiceMessage");
     var steps = document.querySelectorAll("#voiceSteps .voice-step");
 
-    var NEEDED = 5;
+    var NEEDED = 3;
     var samples = [];
     var busy = false;
 
@@ -107,7 +107,7 @@
                 say(
                     samples.length < NEEDED
                         ? "Got it. Say the same phrase again."
-                        : "All five recorded. Enter your password and turn it on.",
+                        : "All three recorded. Enter your password and turn it on.",
                     "success"
                 );
             },

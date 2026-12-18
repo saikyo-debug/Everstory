@@ -1,4 +1,5 @@
 
+import os
 import sqlite3
 import time
 
@@ -70,6 +71,17 @@ def get_connection():
     The connection is always closed.
     """
 
+    # Safety net for the automated tests: when EVERSTORY_TESTING=1 the real
+    # diary database must never be opened, so a mistake in a test can never
+    # write fake accounts into your actual data.
+    if (
+        os.environ.get("EVERSTORY_TESTING") == "1"
+        and Path(DATABASE_PATH).resolve() == Path(config.DEFAULT_DATABASE_PATH).resolve()
+    ):
+        raise RuntimeError(
+            "Refusing to use the real database (alaala.db) while running tests."
+        )
+
     connection = sqlite3.connect(DATABASE_PATH, timeout=10)
 
     try:
@@ -112,6 +124,63 @@ def initialize_database():
                 ALTER TABLE users
                 ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0
             """)
+
+        # PROFILE COLUMNS (additive; existing accounts are kept)
+        user_columns_now = {
+            column["name"]
+            for column in connection.execute(
+                "PRAGMA table_info(users)"
+            ).fetchall()
+        }
+
+        if "handle" not in user_columns_now:
+            connection.execute("ALTER TABLE users ADD COLUMN handle TEXT")
+
+        if "bio" not in user_columns_now:
+            connection.execute(
+                "ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''"
+            )
+
+        if "avatar_name" not in user_columns_now:
+            connection.execute("ALTER TABLE users ADD COLUMN avatar_name TEXT")
+
+        connection.execute("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_handle
+            ON users (handle COLLATE NOCASE)
+            WHERE handle IS NOT NULL
+        """)
+
+        # EMAIL VERIFICATION CODES (sign-up and new-device login)
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS email_codes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                purpose TEXT NOT NULL,
+                email TEXT NOT NULL COLLATE NOCASE,
+                user_id INTEGER,
+                code_hash TEXT NOT NULL,
+                payload TEXT,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                created_at REAL NOT NULL,
+                expires_at REAL NOT NULL,
+                last_sent_at REAL NOT NULL,
+                UNIQUE (purpose, email)
+            )
+        """)
+
+        # DEVICES THAT PASSED THE SECOND CHECK AT LOGIN
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS trusted_devices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                token_hash TEXT NOT NULL UNIQUE,
+                label TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                last_used_at TEXT NOT NULL,
+
+                FOREIGN KEY (user_id)
+                    REFERENCES users(id) ON DELETE CASCADE
+            )
+        """)
 
         # LOGIN ATTEMPT TRACKING
         # Stores failed login attempts for persistent rate limiting.
@@ -593,7 +662,10 @@ def get_user_by_id(user_id):
                 full_name,
                 email,
                 session_version,
-                created_at
+                created_at,
+                handle,
+                bio,
+                avatar_name
             FROM users
             WHERE id = ?
         """, (user_id,)).fetchone()
@@ -1425,3 +1497,234 @@ def count_ready_capsules(user_id):
               AND unlock_at <= ?
               AND opened_at IS NULL
         """, (user_id, get_local_timestamp())).fetchone()[0]
+
+
+
+# =========================================
+# PROFILE FUNCTIONS
+# =========================================
+
+def get_user_by_handle(handle):
+    with get_connection() as connection:
+
+        return connection.execute("""
+            SELECT id
+            FROM users
+            WHERE handle = ?
+        """, (handle,)).fetchone()
+
+
+def update_profile(user_id, full_name, handle, bio):
+    """
+    Save name, @handle (or None) and bio. Returns False when the handle
+    is already taken by someone else.
+    """
+
+    with get_connection() as connection:
+
+        try:
+            cursor = connection.execute("""
+                UPDATE users
+                SET full_name = ?,
+                    handle = ?,
+                    bio = ?
+                WHERE id = ?
+            """, (full_name, handle, bio, user_id))
+        except sqlite3.IntegrityError:
+            return False
+
+        return cursor.rowcount > 0
+
+
+def set_avatar(user_id, avatar_name):
+    """Store the new avatar file name; returns the previous one (or None)."""
+
+    with get_connection() as connection:
+
+        row = connection.execute("""
+            SELECT avatar_name FROM users WHERE id = ?
+        """, (user_id,)).fetchone()
+
+        previous = row["avatar_name"] if row else None
+
+        connection.execute("""
+            UPDATE users SET avatar_name = ? WHERE id = ?
+        """, (avatar_name, user_id))
+
+        return previous
+
+
+def get_recent_media(user_id, kinds=("photo", "video"), limit=60):
+    """Newest attachments of the person's memories, for the Media tab."""
+
+    placeholders = ",".join("?" for _ in kinds)
+
+    with get_connection() as connection:
+
+        return connection.execute(
+            f"""
+            SELECT m.id, m.kind, m.original_name, m.entry_id,
+                   e.title, e.created_at
+            FROM entry_media m
+            JOIN diary_entries e ON e.id = m.entry_id
+            WHERE m.user_id = ?
+              AND m.kind IN ({placeholders})
+            ORDER BY e.created_at DESC, m.id DESC
+            LIMIT ?
+            """,
+            [user_id, *kinds, limit]
+        ).fetchall()
+
+
+# =========================================
+# EMAIL CODE FUNCTIONS
+# =========================================
+
+def save_email_code(
+    purpose,
+    email,
+    code_hash,
+    lifetime_seconds,
+    user_id=None,
+    payload=None
+):
+    """Create (or replace) the one active code for this purpose + email."""
+
+    now = time.time()
+
+    with get_connection() as connection:
+
+        connection.execute("""
+            INSERT INTO email_codes (
+                purpose, email, user_id, code_hash, payload,
+                attempts, created_at, expires_at, last_sent_at
+            )
+            VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)
+            ON CONFLICT(purpose, email) DO UPDATE SET
+                user_id = excluded.user_id,
+                code_hash = excluded.code_hash,
+                payload = COALESCE(excluded.payload, email_codes.payload),
+                attempts = 0,
+                created_at = excluded.created_at,
+                expires_at = excluded.expires_at,
+                last_sent_at = excluded.last_sent_at
+        """, (
+            purpose, email.strip().lower(), user_id, code_hash, payload,
+            now, now + lifetime_seconds, now
+        ))
+
+
+def get_email_code(purpose, email):
+    with get_connection() as connection:
+
+        return connection.execute("""
+            SELECT *
+            FROM email_codes
+            WHERE purpose = ? AND email = ?
+        """, (purpose, email.strip().lower())).fetchone()
+
+
+def add_email_code_attempt(purpose, email):
+    with get_connection() as connection:
+
+        connection.execute("""
+            UPDATE email_codes
+            SET attempts = attempts + 1
+            WHERE purpose = ? AND email = ?
+        """, (purpose, email.strip().lower()))
+
+
+def delete_email_code(purpose, email):
+    with get_connection() as connection:
+
+        connection.execute("""
+            DELETE FROM email_codes
+            WHERE purpose = ? AND email = ?
+        """, (purpose, email.strip().lower()))
+
+
+def delete_expired_email_codes():
+    with get_connection() as connection:
+
+        connection.execute("""
+            DELETE FROM email_codes WHERE expires_at < ?
+        """, (time.time() - 3600,))
+
+
+# =========================================
+# TRUSTED DEVICE FUNCTIONS
+# =========================================
+
+def add_trusted_device(user_id, token_hash, label):
+    timestamp = get_local_timestamp()
+
+    with get_connection() as connection:
+
+        cursor = connection.execute("""
+            INSERT INTO trusted_devices (
+                user_id, token_hash, label, created_at, last_used_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+        """, (user_id, token_hash, label[:80], timestamp, timestamp))
+
+        return cursor.lastrowid
+
+
+def touch_trusted_device(user_id, token_hash):
+    """True (and 'last used' refreshed) when this device is trusted."""
+
+    with get_connection() as connection:
+
+        cursor = connection.execute("""
+            UPDATE trusted_devices
+            SET last_used_at = ?
+            WHERE user_id = ? AND token_hash = ?
+        """, (get_local_timestamp(), user_id, token_hash))
+
+        return cursor.rowcount > 0
+
+
+def list_trusted_devices(user_id):
+    with get_connection() as connection:
+
+        return connection.execute("""
+            SELECT id, label, created_at, last_used_at, token_hash
+            FROM trusted_devices
+            WHERE user_id = ?
+            ORDER BY last_used_at DESC, id DESC
+        """, (user_id,)).fetchall()
+
+
+def delete_trusted_device(user_id, device_id):
+    with get_connection() as connection:
+
+        cursor = connection.execute("""
+            DELETE FROM trusted_devices
+            WHERE id = ? AND user_id = ?
+        """, (device_id, user_id))
+
+        return cursor.rowcount > 0
+
+
+def delete_all_trusted_devices(user_id):
+    with get_connection() as connection:
+
+        connection.execute("""
+            DELETE FROM trusted_devices WHERE user_id = ?
+        """, (user_id,))
+
+
+def get_entries_for_assistant(user_id, limit=1500):
+    """The person's own memories, newest first, as plain dictionaries."""
+
+    with get_connection() as connection:
+
+        rows = connection.execute("""
+            SELECT id, title, content, created_at, is_favorite
+            FROM diary_entries
+            WHERE user_id = ?
+            ORDER BY created_at DESC, id DESC
+            LIMIT ?
+        """, (user_id, limit)).fetchall()
+
+    return [dict(row) for row in rows]

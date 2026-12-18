@@ -1,0 +1,82 @@
+{% extends "base_public.html" %}
+{% from "_macros.html" import csrf_field, flashes with context %}
+
+{% block title %}Confirm it's you | {{ app_name }}{% endblock %}
+
+{% block body %}
+<main class="pub">
+    <section class="pub-card center-card"
+             id="loginVerify"
+             data-voice-url="{{ url_for('auth_flow.login_voice') }}"
+             data-login-url="{{ url_for('login') }}">
+        <div class="big-icon">{{ icon('shield') }}</div>
+
+        <h1>New device</h1>
+        <p>This browser is new to your account. To keep your memories safe, please confirm it's you.</p>
+
+        {{ flashes() }}
+
+        <div class="voice-meter" aria-hidden="true"><div class="voice-meter-bar" id="voiceMeterBar"></div></div>
+
+        <p class="voice-phrase">Press the button and say:
+            <strong>“{{ app_name }}, every memory deserves to be remembered.”</strong></p>
+
+        <label class="check-row">
+            <input type="checkbox" id="rememberDevice" checked>
+            <span>Trust this device for 30 days</span>
+        </label>
+
+        <button type="button" class="btn btn-primary btn-lg btn-block" id="verifyRecord">
+            {{ icon('mic') }} Speak now
+        </button>
+
+        <p class="set-status" id="verifyMessage" role="status"></p>
+
+        <div class="or-divider">or use your email</div>
+
+        <form method="POST" action="{{ url_for('auth_flow.login_email_send') }}">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-outline btn-block">
+                {{ icon('mail') }} Email me a code ({{ email_masked }})
+            </button>
+        </form>
+
+        {% if terminal_mode %}
+        <p class="terminal-note">
+            <strong>Developer mode:</strong> the code is printed in the terminal
+            where you started the app.
+        </p>
+        {% endif %}
+
+        {% if code_waiting %}
+        <form method="POST" action="{{ url_for('auth_flow.login_email_check') }}">
+            {{ csrf_field() }}
+
+            <label class="field">
+                <span class="visually-hidden">6-digit code</span>
+                <input class="input code-input" type="text" id="code" name="code"
+                       inputmode="numeric" autocomplete="one-time-code"
+                       pattern="[0-9]{6}" maxlength="6" placeholder="••••••" required>
+            </label>
+
+            <label class="check-row">
+                <input type="checkbox" name="remember" value="1" checked>
+                <span>Trust this device for 30 days</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary btn-block">Verify code</button>
+        </form>
+        {% endif %}
+
+        <form method="POST" action="{{ url_for('auth_flow.login_verify_cancel') }}">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-ghost btn-block">Cancel and go back</button>
+        </form>
+    </section>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/voice-features.js') }}"></script>
+<script src="{{ url_for('static', filename='js/login-verify.js') }}"></script>
+{% endblock %}
